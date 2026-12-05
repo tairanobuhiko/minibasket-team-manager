@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+.superpowers/
+.DS_Store
+docs/*_preview/
+scripts/docs-pdf/__pycache__/
+scripts/public-export/__pycache__/

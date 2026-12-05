@@ -1,0 +1,31 @@
+{
+  "name": "minibasket-team-manager",
+  "version": "1.0.0",
+  "description": "〇〇ミニバス チーム管理システム",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "docs:pdf": "python3 scripts/docs-pdf/build.py",
+    "test:docs": "python3 -m unittest discover -s scripts/docs-pdf -p \"test_*.py\"",
+    "export:public": "python3 scripts/public-export/export.py",
+    "test:export": "python3 -m unittest discover -s scripts/public-export -p \"test_*.py\"",
+    "db:migrate:local": "wrangler d1 migrations apply minibasket --local",
+    "db:migrate:remote": "wrangler d1 migrations apply minibasket --remote"
+  },
+  "dependencies": {
+    "hono": "^4.13.23",
+    "marked": "18.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "qrcode": "1.5.4",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.171.0"
+  },
+  "private": true,
+  "type": "module"
+}

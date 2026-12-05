@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "minibasket",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-11-01",
+  // ロゴなどの静的ファイル。public/ の中のファイルは、Worker を通さずにそのまま配信される（無料）。
+  // 手順書の PDF（/manuals/*）だけは、Worker を先に通して役割を確かめてから、ASSETS で返す
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/manuals/*"] },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "minibasket",
+      // セットアップ時に `npx wrangler d1 create minibasket` で表示された ID に置き換える
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // お知らせの通知を、宛先ごとに分けて送る（無料枠では 1 回の処理で外へ送れるのが 50 件までのため）。
+  // セットアップ時に `npx wrangler queues create minibasket-push` で作る
+  "queues": {
+    "producers": [{ "binding": "PUSH_QUEUE", "queue": "minibasket-push" }],
+    "consumers": [{ "queue": "minibasket-push", "max_batch_size": 10, "max_batch_timeout": 1, "max_retries": 3 }]
+  },
+  // 本番のエラーの中身（ログ）を、Cloudflare の画面の Workers の「ログ」で読めるようにする。
+  // 無料枠は 1 日 0.5 GB、7 日で消える。上限を超えると、その日は記録が止まるだけでお金はかからない
+  "observability": { "enabled": true },
+  // 毎日 18:00 UTC（日本時間 3:00）に古いデータを消す。15 分ごとに、回答の締め切りが近い試合とお手伝いのリマインドを送る
+  // （無料プランでは、定期実行はアカウント全体で 5 つまで）
+  "triggers": { "crons": ["0 18 * * *", "*/15 * * * *"] },
+  "vars": {
+    "JIMDO_URL": "https://example.com",
+    // 本番では workers.dev の URL に置き換える
+    "APP_ORIGIN": "https://minibasket.example.workers.dev"
+  }
+}

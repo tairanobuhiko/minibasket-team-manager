@@ -1,0 +1,63 @@
+/* 共通の土台。A4 縦の読み物。slide.css / dopa.css はこの後に読み込む */
+:root {
+  --ink: #1f2430;
+  --muted: #5b6475;
+  --line: #d9dee7;
+  --paper: #ffffff;
+  --soft: #f4f6fa;
+  --accent: #2f6fed;
+  --accent-2: #ff7a45;
+  --accent-3: #12b886;
+  --accent-4: #f5c400;
+  --code-bg: #f6f8fa;
+  --font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", sans-serif;
+  --mono: "SF Mono", Menlo, Consolas, "Hiragino Sans", "Noto Sans JP", monospace;
+}
+
+@page { size: A4 portrait; margin: 18mm 16mm 20mm; }
+
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+html, body { margin: 0; padding: 0; background: var(--paper); color: var(--ink); }
+body { font-family: var(--font); font-size: 10.5pt; line-height: 1.85; letter-spacing: 0.02em; }
+
+h1, h2, h3, h4 { line-height: 1.4; break-after: avoid; }
+h1 { font-size: 22pt; margin: 0 0 8mm; }
+h2 { font-size: 15pt; margin: 10mm 0 4mm; padding-bottom: 2mm; border-bottom: 2px solid var(--accent); }
+h3 { font-size: 12.5pt; margin: 7mm 0 3mm; padding-left: 3mm; border-left: 4px solid var(--accent); }
+h4 { font-size: 11pt; margin: 5mm 0 2mm; }
+.page-break { break-before: page; }
+
+p { margin: 0 0 3.5mm; }
+a { color: var(--accent); text-decoration: none; border-bottom: 1px solid currentColor; }
+strong { color: var(--ink); background: linear-gradient(transparent 62%, rgba(245, 196, 0, .35) 62%); }
+ul, ol { margin: 0 0 4mm; padding-left: 6mm; }
+li { margin: 1mm 0; }
+
+blockquote {
+  margin: 4mm 0; padding: 3mm 5mm; background: var(--soft);
+  border-left: 4px solid var(--muted); color: var(--muted); border-radius: 0 6px 6px 0;
+}
+
+code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+pre {
+  font-family: var(--mono); font-size: 8.8pt; line-height: 1.6; background: var(--code-bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 4mm; white-space: pre-wrap;
+  word-break: break-all; break-inside: avoid;
+}
+pre code { background: none; padding: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 4mm 0 6mm; font-size: 9.5pt; break-inside: avoid; }
+th, td { padding: 2.2mm 3mm; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { background: var(--soft); font-weight: 700; border-bottom: 2px solid var(--ink); }
+tr:nth-child(even) td { background: #fafbfd; }
+
+figure { margin: 5mm 0; break-inside: avoid; text-align: center; }
+figure svg { width: 100%; max-height: 75mm; }
+figure img { max-width: 100%; height: auto; }
+figcaption { font-size: 9pt; color: var(--muted); margin-top: 2mm; }
+
+.note { padding: 3mm 5mm; border-radius: 8px; margin: 4mm 0; break-inside: avoid; background: #eef4ff; border: 1px solid #c9dafc; }
+.note.warn { background: #fff4ec; border-color: #ffd2b8; }
+.note.ok { background: #e9faf3; border-color: #b6ecd6; }
+.note > :last-child { margin-bottom: 0; }
