@@ -3,6 +3,7 @@ import { canAdmin } from "../../auth/access";
 import { currentUser } from "../../auth/session";
 import type { AppEnv } from "../../env";
 import { type FormBody, ids, int, readForm, str } from "../../lib/form";
+import { renderMarkdown } from "../../lib/markdown";
 import { addDays, formatJpDate, formatJpDateTime, gradeOf, jstParts } from "../../lib/time";
 import {
   ANSWER_LABEL,
@@ -19,6 +20,7 @@ import { BulkDeleteButton, BulkDeleteConfirm, LinkChips, PickBox } from "../../v
 import { Layout } from "../../views/layout";
 import { type Child, getFamily, listChildren, listFamilies } from "../families/repo";
 import { parseDate, parseTime } from "../practices/paste";
+import { attachGameImages, GameImageField, GameImages, listGameImageIds, MAX_IMAGES_PER_GAME } from "./images";
 import {
   type DivisionSummary,
   type FamilySummary,
@@ -201,7 +203,8 @@ function ExtraChildrenField(props: { roster: Child[]; date: string; selected: nu
 const ANSWER_BY_LABEL: Record<AnswerBy, string> = { child: "子どもごとに出欠を聞く（試合）", family: "家庭ごとに可否を聞く（お手伝いなど）" };
 
 /** locked は回答が付いて、回答のしかたを変えられないとき */
-function GameFields(props: { g?: NewGame; roster: Child[]; today: string; locked?: boolean }) {
+/** imageIds は、今載せている画像（送った順） */
+function GameFields(props: { g?: NewGame; imageIds: number[]; roster: Child[]; today: string; locked?: boolean }) {
   const { g } = props;
   const answerBy = g?.answerBy ?? "child";
   const family = answerBy === "family";
@@ -252,6 +255,7 @@ function GameFields(props: { g?: NewGame; roster: Child[]; today: string; locked
       <textarea name="notes" rows={5}>
         {g?.notes ?? ""}
       </textarea>
+      <GameImageField ids={props.imageIds} />
       <label>対象</label>
       <select name="target_division">
         {(["all", "boys", "girls"] as Division[]).map((d) => (
@@ -281,7 +285,7 @@ function GameFields(props: { g?: NewGame; roster: Child[]; today: string; locked
         <p class="muted">例: U10 なら 1年〜4年</p>
       </div>
       <div data-child-only="" hidden={family}>
-        <ExtraChildrenField roster={props.roster} date={g?.date ?? props.today} selected={g?.extraChildIds ?? []} />
+        <ExtraChildrenField roster={props.roster} date={g?.date || props.today} selected={g?.extraChildIds ?? []} />
       </div>
       <label>回答の締め切り</label>
       <input type="datetime-local" name="deadline" value={g?.deadline ?? ""} required />
@@ -402,10 +406,18 @@ async function hasAnswers(db: D1Database, gameId: number): Promise<boolean> {
   return n.children + n.families > 0;
 }
 
-async function gameFormPage(c: Context<AppEnv>, opts: { g?: Game; values?: NewGame; error?: string }) {
+/**
+ * copyOf は、複製するときの元の試合（入力の欄に元の内容を入れて、新しい試合として登録する。画像は写さない）。
+ * imageIds は、エラーで戻すときに載せていた画像（ないときは、直す試合の今の画像）
+ */
+async function gameFormPage(c: Context<AppEnv>, opts: { g?: Game; values?: NewGame; error?: string; copyOf?: Game; imageIds?: number[] }) {
   // エラーの文は「保存する」のすぐ上にあるので、戻ったときにそこまで画面を動かす
   const action = `${opts.g ? `/admin/games/${opts.g.id}` : "/admin/games"}#game-error`;
-  const [children, locked] = await Promise.all([listChildren(c.env.DB), opts.g ? hasAnswers(c.env.DB, opts.g.id) : false]);
+  const [children, locked, imageIds] = await Promise.all([
+    listChildren(c.env.DB),
+    opts.g ? hasAnswers(c.env.DB, opts.g.id) : false,
+    opts.imageIds ?? (opts.g ? listGameImageIds(c.env.DB, opts.g.id) : []),
+  ]);
   return c.html(
     <Layout title={opts.g ? "試合を直す" : "試合を登録する"} user={currentUser(c)}>
       <p>
@@ -414,8 +426,11 @@ async function gameFormPage(c: Context<AppEnv>, opts: { g?: Game; values?: NewGa
         </a>
       </p>
       <h1>{opts.g ? "試合を直す" : "試合を登録する"}</h1>
+      {opts.copyOf && (
+        <p class="notice">{`「${opts.copyOf.title}」（${formatJpDate(opts.copyOf.date)}）の内容を写しました。日付と回答の締め切りを入れて、保存してください。回答は写していません。`}</p>
+      )}
       <form method="post" action={action}>
-        <GameFields g={opts.values ?? opts.g} roster={children} today={jstParts(c.var.deps.now()).date} locked={locked} />
+        <GameFields g={opts.values ?? opts.g} imageIds={imageIds} roster={children} today={jstParts(c.var.deps.now()).date} locked={locked} />
         {opts.error && (
           <p class="error" id="game-error">
             {opts.error}
@@ -425,6 +440,13 @@ async function gameFormPage(c: Context<AppEnv>, opts: { g?: Game; values?: NewGa
           <button type="submit">保存する</button>
         </p>
       </form>
+      {opts.g && (
+        <p>
+          <a href={`/admin/games/${opts.g.id}/copy`} class="button secondary">
+            この試合を複製する
+          </a>
+        </p>
+      )}
       {opts.g && (
         <form method="post" action={`/admin/games/${opts.g.id}/delete`}>
           <button type="submit" class="danger">
@@ -439,10 +461,22 @@ async function gameFormPage(c: Context<AppEnv>, opts: { g?: Game; values?: NewGa
 
 gameAdminRoutes.get("/games/new", (c) => gameFormPage(c, {}));
 
+/** 載せた画像の番号。上限を超えたときはエラーの文 */
+function imagesIn(body: FormBody): { imageIds: number[]; error?: string } {
+  const imageIds = ids(body, "image_ids");
+  return imageIds.length > MAX_IMAGES_PER_GAME
+    ? { imageIds, error: `画像は 1 つの試合に ${MAX_IMAGES_PER_GAME} 枚までです。× で外してから保存してください。` }
+    : { imageIds };
+}
+
 gameAdminRoutes.post("/games", async (c) => {
-  const input = parseGameForm(await readForm(c));
-  if ("error" in input) return gameFormPage(c, { values: input.values, error: input.error });
+  const body = await readForm(c);
+  const input = parseGameForm(body);
+  const { imageIds, error } = imagesIn(body);
+  if ("error" in input) return gameFormPage(c, { values: input.values, error: input.error, imageIds });
+  if (error) return gameFormPage(c, { values: input, error, imageIds });
   const id = await createGame(c.env.DB, { ...input, extraChildIds: extrasToSave(input, await listChildren(c.env.DB)) });
+  await attachGameImages(c.env.DB, id, imageIds);
   return c.redirect(`/games/${id}`);
 });
 
@@ -451,13 +485,25 @@ gameAdminRoutes.get("/games/:id/edit", async (c) => {
   return g ? gameFormPage(c, { g }) : c.notFound();
 });
 
+// 大会の次の試合など、内容がほとんど同じ試合を登録するとき。日付と締め切りは直し忘れないよう空にする
+gameAdminRoutes.get("/games/:id/copy", async (c) => {
+  const g = await getGame(c.env.DB, Number(c.req.param("id")));
+  if (!g) return c.notFound();
+  const { id: _, ...values } = g;
+  return gameFormPage(c, { values: { ...values, date: "", deadline: "" }, copyOf: g, imageIds: [] });
+});
+
 gameAdminRoutes.post("/games/:id", async (c) => {
   const g = await getGame(c.env.DB, Number(c.req.param("id")));
   if (!g) return c.notFound();
+  const body = await readForm(c);
   // 回答が付いたあとは、回答のしかたを変えない（子どもごとと家庭ごとの回答が混ざらないように）
-  const input = parseGameForm(await readForm(c), (await hasAnswers(c.env.DB, g.id)) ? g.answerBy : undefined);
-  if ("error" in input) return gameFormPage(c, { g, values: input.values, error: input.error });
+  const input = parseGameForm(body, (await hasAnswers(c.env.DB, g.id)) ? g.answerBy : undefined);
+  const { imageIds, error } = imagesIn(body);
+  if ("error" in input) return gameFormPage(c, { g, values: input.values, error: input.error, imageIds });
+  if (error) return gameFormPage(c, { g, values: input, error, imageIds });
   await updateGame(c.env.DB, g.id, { ...input, extraChildIds: extrasToSave(input, await listChildren(c.env.DB)) });
+  await attachGameImages(c.env.DB, g.id, imageIds);
   return c.redirect(`/games/${g.id}`);
 });
 
@@ -690,12 +736,13 @@ async function gamePage(c: Context<AppEnv>, g: Game, opts: { error?: string; sta
   const user = currentUser(c);
   const familyId = answeringFamilyId(c);
   const proxy = familyId !== user.familyId;
-  const [family, families, allChildren, childAnswers, familyAnswers] = await Promise.all([
+  const [family, families, allChildren, childAnswers, familyAnswers, imageIds] = await Promise.all([
     getFamily(c.env.DB, familyId),
     listFamilies(c.env.DB),
     listChildren(c.env.DB),
     listChildAnswers(c.env.DB, g.id),
     listFamilyAnswers(c.env.DB, g.id),
+    listGameImageIds(c.env.DB, g.id),
   ]);
   const summaries = summarizeGame(g, families, allChildren, childAnswers, familyAnswers);
   const targets = allChildren.filter((ch) => ch.familyId === familyId && isTargetChild(g, ch));
@@ -746,18 +793,23 @@ async function gamePage(c: Context<AppEnv>, g: Game, opts: { error?: string; sta
           <ExtraNames g={g} roster={allChildren} />
         </dl>
       </div>
+      <GameImages ids={imageIds} />
       {/* 管理の一覧に出ない過去の試合も、予定タブからここへ来て直したり消したりできるように */}
       {canAdmin(user, "games") && (
         <p class="actions">
           <a href={`/admin/games/${g.id}/edit`} class="button secondary small">
             編集
           </a>
+          <a href={`/admin/games/${g.id}/copy`} class="button secondary small">
+            この試合を複製する
+          </a>
         </p>
       )}
       {g.notes && (
         <>
           <h2>注意事項</h2>
-          <div style="white-space: pre-wrap;">{g.notes}</div>
+          {/* renderMarkdown が注意事項の HTML を文字に直すので、そのまま埋め込んでよい */}
+          <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(g.notes, c.env.APP_ORIGIN) }} />
         </>
       )}
       <h2>{g.answerBy === "family" ? "可否の回答" : "出欠の回答"}</h2>

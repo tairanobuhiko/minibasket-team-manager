@@ -24,14 +24,21 @@ export async function createSession(db: D1Database, guardianId: number, now: Dat
 export async function loadUser(db: D1Database, rawSessionId: string, now: Date): Promise<SessionUser | null> {
   const row = await db
     .prepare(
-      `SELECT g.id AS guardian_id, g.family_id, g.role, g.job, f.display_name
+      `SELECT g.id AS guardian_id, g.family_id, g.role, g.job, g.app_admin, f.display_name
        FROM sessions s JOIN guardians g ON g.id = s.guardian_id JOIN families f ON f.id = g.family_id
        WHERE s.id_hash = ? AND s.expires_at > ?`,
     )
     .bind(await sha256Hex(rawSessionId), now.toISOString())
-    .first<{ guardian_id: number; family_id: number; role: Role; job: Job | null; display_name: string }>();
+    .first<{ guardian_id: number; family_id: number; role: Role; job: Job | null; app_admin: number; display_name: string }>();
   if (!row) return null;
-  return { guardianId: row.guardian_id, familyId: row.family_id, familyName: row.display_name, role: row.role, job: row.job };
+  return {
+    guardianId: row.guardian_id,
+    familyId: row.family_id,
+    familyName: row.display_name,
+    role: row.role,
+    job: row.job,
+    appAdmin: row.app_admin === 1,
+  };
 }
 
 export async function destroySession(db: D1Database, rawSessionId: string): Promise<void> {

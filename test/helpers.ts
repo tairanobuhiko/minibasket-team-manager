@@ -9,6 +9,7 @@ export const NOW = new Date("2026-11-27T03:00:00Z");
 
 const TABLES = [
   "game_reminders",
+  "game_images",
   "push_subscriptions",
   "notice_favorites",
   "notice_images",

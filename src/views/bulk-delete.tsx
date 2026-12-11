@@ -9,6 +9,26 @@ export function PickBox(props: { id: number; label: string }) {
   );
 }
 
+/**
+ * 一覧の上に置く「すべて選ぶ」の欄。名前を持たないので、削除の送信には入らない。
+ * 動かすには、フォームの後ろに PICK_ALL_SCRIPT を置く
+ */
+export function PickAll(props: { label: string }) {
+  return (
+    <label class="pick-all">
+      <input type="checkbox" id="pick-all" />
+      {props.label}
+    </label>
+  );
+}
+
+/**
+ * 「すべて選ぶ」を押すと、同じフォームの選ぶ欄（name="ids"）をすべて選ぶか、すべて外す。
+ * 選ぶ欄を 1 つずつ押したときは、全部なら「すべて選ぶ」にチェックを付け、一部なら「一部を選んでいる」の印（indeterminate）にする。
+ * 開いたときにも一度合わせる（戻るで戻って、選んだ状態が残っているときのため）
+ */
+export const PICK_ALL_SCRIPT = `(function(){var all=document.getElementById("pick-all");if(!all)return;var boxes=Array.prototype.slice.call(all.form.querySelectorAll('input[name="ids"]'));function sync(){var n=boxes.filter(function(b){return b.checked;}).length;all.checked=n>0&&n===boxes.length;all.indeterminate=n>0&&n<boxes.length;}all.addEventListener("change",function(){var on=all.checked;boxes.forEach(function(b){b.checked=on;});all.indeterminate=false;});boxes.forEach(function(b){b.addEventListener("change",sync);});sync();})();`;
+
 /** 一覧の下に置く「選んだ予定を削除する」ボタン（押すと確認の画面に進む）。フォームの送り先に #bulk-error を付けると、エラーのときにこの位置まで下がる */
 export function BulkDeleteButton(props: { error?: string }) {
   return (

@@ -1,4 +1,4 @@
-import { ABSENCE_LABEL, type AbsenceKind } from "../../types";
+import { ABSENCE_LABEL, type AbsenceKind, GENDER_LABEL, type Gender } from "../../types";
 import { ChildIcon } from "../families/icons";
 import { type Child, listChildren } from "../families/repo";
 import { listPracticesBetween, type Practice } from "../practices/repo";
@@ -6,6 +6,8 @@ import { type AbsenceRow, effectiveAbsences, isEligibleForPractice, isPastContac
 import { listAbsenceRecords } from "./repo";
 
 const KINDS: AbsenceKind[] = ["absent", "late", "early"];
+/** 一覧を男女に分けるときの順（家庭タブの学年ごとの人数の表と同じ） */
+const GENDERS: Gender[] = ["boy", "girl"];
 
 /** 欠席を選んでいるときだけ、同じ日の練習も欠席になるという案内を出す */
 const SAMEDAY_SCRIPT = `document.querySelectorAll("form[data-sameday]").forEach(function (form) {
@@ -46,19 +48,32 @@ export async function AbsenceSection(props: { db: D1Database; practice: Practice
       </div>
       {rows.length > 0 && (
         <div class="table-wrap">
+          {/* 男子と女子で列の位置がずれないよう、1 つの表に見出しの行を入れる */}
           <table class="absences">
-            {rows.map((r) => (
-              <tr>
-                <td>
-                  <span class="person">
-                    <ChildIcon child={r.child} />
-                    {r.child.nameKana}
-                  </span>
-                </td>
-                <td>{ABSENCE_LABEL[r.kind]}</td>
-                <td>{r.memo}</td>
-              </tr>
-            ))}
+            {GENDERS.map((g) => {
+              const group = rows.filter((r) => r.child.gender === g);
+              return (
+                group.length > 0 && (
+                  <>
+                    <tr>
+                      <th colspan={3} class="group">{`${GENDER_LABEL[g]}（${group.length}人）`}</th>
+                    </tr>
+                    {group.map((r) => (
+                      <tr>
+                        <td>
+                          <span class="person">
+                            <ChildIcon child={r.child} />
+                            {r.child.nameKana}
+                          </span>
+                        </td>
+                        <td>{ABSENCE_LABEL[r.kind]}</td>
+                        <td>{r.memo}</td>
+                      </tr>
+                    ))}
+                  </>
+                )
+              );
+            })}
           </table>
         </div>
       )}
@@ -120,16 +135,26 @@ export async function AbsenceSection(props: { db: D1Database; practice: Practice
         <p class="muted">参加予定の子はいません。</p>
       ) : (
         <div class="card">
-          {attending.map((ch) => {
-            const kind = rowOf(ch.id)?.kind;
+          {GENDERS.map((g) => {
+            const group = attending.filter((ch) => ch.gender === g);
             return (
-              <div class="person">
-                <ChildIcon child={ch} />
-                <span>
-                  {ch.nameKana}
-                  {kind && <span class="muted">（{ABSENCE_LABEL[kind]}）</span>}
-                </span>
-              </div>
+              group.length > 0 && (
+                <>
+                  <div class="group">{`${GENDER_LABEL[g]}（${group.length}人）`}</div>
+                  {group.map((ch) => {
+                    const kind = rowOf(ch.id)?.kind;
+                    return (
+                      <div class="person">
+                        <ChildIcon child={ch} />
+                        <span>
+                          {ch.nameKana}
+                          {kind && <span class="muted">（{ABSENCE_LABEL[kind]}）</span>}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </>
+              )
             );
           })}
         </div>

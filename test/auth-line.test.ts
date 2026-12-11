@@ -88,7 +88,7 @@ describe("招待と LINE ログイン", () => {
   it("LINE から保存するのはユーザー ID と表示名だけで、メールやプロフィール画像の列はない", async () => {
     const cols = await env.DB.prepare("PRAGMA table_info(guardians)").all<{ name: string }>();
     expect(cols.results.map((c) => c.name).sort()).toEqual(
-      ["created_at", "family_id", "id", "job", "last_login_at", "line_display_name", "line_user_id", "role"],
+      ["app_admin", "created_at", "family_id", "id", "job", "last_login_at", "line_display_name", "line_user_id", "role"],
     );
   });
 

@@ -1,5 +1,5 @@
 import { type Context, Hono } from "hono";
-import { canAdmin } from "../../auth/access";
+import { canAdmin, isAppAdmin } from "../../auth/access";
 import { currentUser } from "../../auth/session";
 import type { AppEnv } from "../../env";
 import { type FormBody, int, readForm, str, strs } from "../../lib/form";
@@ -31,8 +31,11 @@ import {
   listChildren,
   listFamilies,
   listGuardians,
+  mainContactOf,
+  needsMainContact,
   removeGuardian,
   setJob,
+  setMainContact,
   renameFamily,
   setFamilyKind,
   setOffWeekdays,
@@ -293,7 +296,7 @@ async function familyDetailPage(
           <div>
             {g.lineDisplayName ?? `保護者 ${i + 1}`}{" "}
             <span class="chips">
-              <span class={g.role === "sewanin" ? "chip" : "chip gray"}>{ROLE_LABEL[g.role]}</span>
+              <span class={g.role === "sewanin" ? "chip" : "chip gray"}>{isAppAdmin(g) ? "アプリ管理者" : ROLE_LABEL[g.role]}</span>
               {g.job && <span class="chip">{JOB_LABEL[g.job]}</span>}
             </span>
           </div>
@@ -500,11 +503,29 @@ export const familyRoutes = new Hono<AppEnv>();
 familyRoutes.get("/family", async (c) => {
   const user = currentUser(c);
   const date = today(c);
-  const [children, family] = await Promise.all([listChildren(c.env.DB, user.familyId), getFamily(c.env.DB, user.familyId)]);
+  const [children, family, guardians] = await Promise.all([
+    listChildren(c.env.DB, user.familyId),
+    getFamily(c.env.DB, user.familyId),
+    listGuardians(c.env.DB, user.familyId),
+  ]);
   const coach = family?.kind === "coach";
+  // メイン窓口は、名簿に載る部員の家庭で、保護者が 2 人以上いるときだけ決める
+  const choosesMain = !!family && !coach && guardians.length >= 2;
+  const mainId = family ? mainContactOf(family, guardians) : null;
   return c.html(
     <Layout title="自分の家庭" user={user}>
       <h1>{user.familyName} さんの家庭</h1>
+      {family && needsMainContact(family, guardians) && (
+        <div class="warn" id="main-contact-alert">
+          <strong>メイン窓口が決まっていません</strong>
+          <p>
+            保護者が {guardians.length} 人います。ほかの家庭の保護者が連絡先名簿で誰に連絡すればよいか分かるよう、メイン窓口の人を決めてください。
+          </p>
+          <a href="#main-contact" class="button">
+            メイン窓口を決める
+          </a>
+        </div>
+      )}
       {coach && <p class="muted">コーチとして登録されています。</p>}
       {!coach && children.length === 0 && <p class="muted">子どもが登録されていません。世話人に連絡してください。</p>}
       {children.map((ch) => (
@@ -547,6 +568,26 @@ familyRoutes.get("/family", async (c) => {
           <IconUploadScript />
         </>
       )}
+      {choosesMain && (
+        <>
+          <h2 id="main-contact">メイン窓口</h2>
+          <p class="muted">連絡先名簿で、選んだ人に「メイン窓口」の印が付きます。家庭の保護者なら、だれでも選び直せます。</p>
+          <form method="post" action="/family/main-contact" class="card">
+            <div class="choices">
+              {guardians.map((g) => (
+                <label>
+                  <input type="radio" name="guardian_id" value={String(g.id)} checked={g.id === mainId} />
+                  {g.lineDisplayName ?? "表示名はまだありません"}
+                  {g.id === user.guardianId && "（あなた）"}
+                </label>
+              ))}
+            </div>
+            <button type="submit" class="secondary">
+              保存する
+            </button>
+          </form>
+        </>
+      )}
       <h2>連絡先名簿</h2>
       <p class="muted">どの子の保護者が、どの LINE アカウントかを確かめられます。</p>
       <a href="/family/roster" class="button secondary">連絡先名簿を見る</a>
@@ -575,10 +616,11 @@ familyRoutes.get("/family", async (c) => {
 // 部員の家庭だけを載せる（コーチは載せない）。LINE の人を見分ける番号は出さない
 familyRoutes.get("/family/roster", async (c) => {
   const date = today(c);
-  const [families, children, guardians] = await Promise.all([
+  const [families, children, guardians, sewanin] = await Promise.all([
     listFamilies(c.env.DB),
     listChildren(c.env.DB),
     listGuardians(c.env.DB),
+    sewaninFamilyIds(c.env.DB),
   ]);
   const members = dutyFamilies(families);
   return c.html(
@@ -593,20 +635,32 @@ familyRoutes.get("/family/roster", async (c) => {
         const fChildren = children.filter((ch) => ch.familyId === f.id);
         const fGuardians = guardians.filter((g) => g.familyId === f.id);
         const names = fGuardians.flatMap((g) => (g.lineDisplayName ? [g.lineDisplayName] : []));
+        const mainId = mainContactOf(f, fGuardians);
         return (
           <div class="card" data-search={searchKey([f.displayName, ...fChildren.map((ch) => ch.nameKana), ...names].join(" "))}>
-            <h2 class="family-name">{f.displayName}</h2>
+            <h2 class="family-name">
+              {f.displayName}
+              {sewanin.has(f.id) && <span class="chip">世話人</span>}
+            </h2>
             {fChildren.map((ch) => (
                 <div>
                   {ch.nameKana}（{gradeText(ch.graduationYear, date)}）
                 </div>
               ))}
             {fGuardians.length === 0 && <div class="muted">まだ LINE でつながっていません</div>}
-            {fGuardians.map((g) => (
-              <div class={g.lineDisplayName ? undefined : "muted"}>
-                LINE: {g.lineDisplayName ?? "表示名はまだありません（次のログインで出ます）"}
-              </div>
-            ))}
+            {fGuardians.map((g) =>
+              g.id === mainId ? (
+                // メイン窓口の人は、名前とバッジが離れても同じ行と分かるよう、行に薄い背景を付ける
+                <div class="roster-main">
+                  <span>LINE: {g.lineDisplayName ?? "表示名はまだありません（次のログインで出ます）"}</span>
+                  <span class="chip">メイン窓口</span>
+                </div>
+              ) : (
+                <div class={g.lineDisplayName ? undefined : "muted"}>
+                  LINE: {g.lineDisplayName ?? "表示名はまだありません（次のログインで出ます）"}
+                </div>
+              ),
+            )}
           </div>
         );
       })}
@@ -621,6 +675,15 @@ familyRoutes.get("/family/roster", async (c) => {
       </div>
     </Layout>,
   );
+});
+
+familyRoutes.post("/family/main-contact", async (c) => {
+  const user = currentUser(c);
+  const guardianId = Number(str(await readForm(c), "guardian_id"));
+  if (!Number.isInteger(guardianId) || !(await setMainContact(c.env.DB, user.familyId, guardianId))) {
+    return c.html(messagePage(user, "保存できません", "自分の家庭の保護者を選んでください。", "/family"), 400);
+  }
+  return c.redirect("/family");
 });
 
 familyRoutes.post("/family/children/:id/offs", async (c) => {

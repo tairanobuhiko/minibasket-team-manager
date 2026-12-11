@@ -18,10 +18,13 @@ INSERT INTO children (family_id, name_kana, gender, graduation_year) VALUES
   (3, 'さくらい ショー', 'girl', 2029);
 
 -- 世話人（id = 1）と保護者、当番表係（id = 3）。開発用ログインは /dev/login/1、/dev/login/2、/dev/login/3
-INSERT INTO guardians (id, family_id, line_user_id, role, job) VALUES
-  (1, 1, 'U-dev-sewanin', 'sewanin', NULL),
-  (2, 2, 'U-dev-parent', 'parent', NULL),
-  (3, 3, 'U-dev-roster', 'parent', 'roster');
+-- たいらと桜井には 2 人目の保護者（id = 4、5）を入れ、メイン窓口が決まっていない状態にしておく（家庭タブに注意が出る）
+INSERT INTO guardians (id, family_id, line_user_id, role, job, line_display_name) VALUES
+  (1, 1, 'U-dev-sewanin', 'sewanin', NULL, 'たいら'),
+  (2, 2, 'U-dev-parent', 'parent', NULL, 'おおの'),
+  (3, 3, 'U-dev-roster', 'parent', 'roster', 'さくらい母'),
+  (4, 1, 'U-dev-sewanin2', 'parent', NULL, 'たいら妻'),
+  (5, 3, 'U-dev-parent2', 'parent', NULL, 'さくらい父');
 
 INSERT INTO child_off_weekdays (child_id, weekday) VALUES (4, 1);
 

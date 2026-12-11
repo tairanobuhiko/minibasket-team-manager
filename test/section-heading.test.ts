@@ -40,6 +40,6 @@ describe("セクション見出し", () => {
   it("家庭の名前の大きな見出しと、お知らせ本文の中の見出しは、帯を付けない", async () => {
     const page = await homePage();
     expect(page).toMatch(/h2\.family-name \{[^}]*background: none; padding: 0;/);
-    expect(page).toMatch(/\.md h1, \.md h2, \.md h3 \{[^}]*background: none; padding: 0;/);
+    expect(page).toMatch(/\.md h1, \.md h2, \.md h3, \.md h4, \.md h5, \.md h6 \{[^}]*background: none; padding: 0;/);
   });
 });

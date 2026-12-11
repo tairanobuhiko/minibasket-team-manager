@@ -13,7 +13,7 @@ const mainOf = (page: string) => page.slice(page.indexOf("<main>"), page.indexOf
 const navOf = (page: string) => page.slice(page.indexOf('<nav class="tabs"'), page.indexOf("</nav>"));
 const hasTabDot = (page: string) => /<a href="\/notices">(?:(?!<\/a>)[\s\S])*<span class="badge" aria-label="未読 \d+ 件">/.test(navOf(page));
 const rowOf = (page: string, id: number) => {
-  const start = page.indexOf(`<a href="/notices/${id}" class="list-row">`);
+  const start = page.indexOf(`<a href="/notices/${id}" class="list-row"`);
   return start < 0 ? "" : page.slice(start, page.indexOf("</a>", start));
 };
 const count = async (sql: string) => (await env.DB.prepare(sql).first<{ n: number }>())!.n;

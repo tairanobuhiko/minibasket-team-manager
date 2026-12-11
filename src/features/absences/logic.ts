@@ -1,3 +1,4 @@
+import { compareKana } from "../../lib/names";
 import { addMinutes, gradeOf, jstParts, weekdayOf } from "../../lib/time";
 import type { AbsenceKind } from "../../types";
 import type { Child } from "../families/repo";
@@ -29,7 +30,7 @@ export function effectiveAbsences(practice: Practice, children: Child[], records
       rows.push({ child, kind: "absent", memo: "毎週の休み", source: "regular" });
     }
   }
-  return rows.sort((a, b) => a.child.nameKana.localeCompare(b.child.nameKana, "ja"));
+  return rows.sort((a, b) => compareKana(a.child.nameKana, b.child.nameKana));
 }
 
 /** 連絡の記録と毎週の休みから、その枠でのその子の欠席・遅刻・早退（参加なら null） */

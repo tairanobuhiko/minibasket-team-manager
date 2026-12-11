@@ -24,6 +24,8 @@ export interface SessionUser {
   familyName: string;
   role: Role;
   job: Job | null;
+  /** アプリ管理者の印（世話人のときだけ意味を持つ。auth/access.ts の isAppAdmin で見る） */
+  appAdmin: boolean;
 }
 
 export interface AppDeps {

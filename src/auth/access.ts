@@ -1,5 +1,5 @@
 import type { SessionUser } from "../env";
-import { JOB_LABEL, type Job } from "../types";
+import { JOB_LABEL, type Job, type Role } from "../types";
 
 /** 係ごとに開ける管理の画面（/admin/{ここ} の最初の区切り）。世話人はすべて開ける */
 const JOB_ADMIN: Record<Job, readonly string[]> = {
@@ -14,9 +14,17 @@ export function canAdmin(user: SessionUser | null, area: string): boolean {
   return area === "" || JOB_ADMIN[user.job].includes(area);
 }
 
+/**
+ * アプリ管理者か（世話人ではないが、アプリの運用のために世話人の権限を持つ人）。
+ * 印は世話人のときだけ意味を持つ。権限は role で決まるので、ここでは呼び名とバッジの数え方だけを変える
+ */
+export function isAppAdmin(u: { role: Role; appAdmin: boolean }): boolean {
+  return u.role === "sewanin" && u.appAdmin;
+}
+
 /** 名前の横と管理の見出しに出す呼び名。世話人でも係でもなければ null */
 export function staffLabel(user: SessionUser): string | null {
-  if (user.role === "sewanin") return "世話人";
+  if (user.role === "sewanin") return isAppAdmin(user) ? "アプリ管理者" : "世話人";
   return user.job ? JOB_LABEL[user.job] : null;
 }
 

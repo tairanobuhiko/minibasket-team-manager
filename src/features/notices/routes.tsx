@@ -4,6 +4,7 @@ import { currentUser } from "../../auth/session";
 import type { AppEnv } from "../../env";
 import { readForm, str } from "../../lib/form";
 import { renderMarkdown } from "../../lib/markdown";
+import { searchKey } from "../../lib/search";
 import { formatJpDate, formatJpDateTime, formatJpDateTimeWithYear, jstParts, parseJst } from "../../lib/time";
 import { forbiddenPage, Layout } from "../../views/layout";
 import { listFamilies } from "../families/repo";
@@ -131,12 +132,41 @@ function StarForm(props: { id: number; on: boolean; back?: "list" }) {
   );
 }
 
+/** お知らせの検索で比べる文字（題名と本文） */
+const noticeSearchKey = (n: Notice) => searchKey(`${n.title} ${n.body}`);
+
+/**
+ * 入力するたびに、お知らせの一覧をその場で絞り込む（サーバーには問い合わせない）。
+ * 欄（data-notice-section）ごとに数え、当てはまる行がない欄は見出しごと隠す。入力が空なら元の表示に戻す
+ */
+const NOTICE_SEARCH_SCRIPT = `(function () {
+  var searchKey = ${searchKey.toString()};
+  var input = document.getElementById("notice-search");
+  var sections = Array.prototype.slice.call(document.querySelectorAll("[data-notice-section]"));
+  var empty = document.getElementById("notice-empty");
+  input.addEventListener("input", function () {
+    var q = searchKey(input.value);
+    var shown = 0;
+    sections.forEach(function (sec) {
+      var hits = 0;
+      Array.prototype.slice.call(sec.querySelectorAll("[data-search]")).forEach(function (row) {
+        var hit = row.getAttribute("data-search").indexOf(q) >= 0;
+        row.hidden = !hit;
+        if (hit) hits++;
+      });
+      sec.hidden = q !== "" && hits === 0;
+      shown += hits;
+    });
+    empty.hidden = q === "" || shown > 0;
+  });
+})();`;
+
 /** お知らせの一覧の行（未読の丸、常設と LINE のノートの印、右上の星）。星はリンクの外に置く */
 function NoticeList(props: { notices: Notice[]; read: Set<number>; favorites: Set<number> }) {
   return (
     <div class="list">
       {props.notices.map((n) => (
-        <div class="star-row">
+        <div class="star-row" data-search={noticeSearchKey(n)}>
           <a href={`/notices/${n.id}`} class="list-row">
             <span>
               {!props.read.has(n.id) && <span class="dot" aria-label="未読"></span>}
@@ -179,13 +209,17 @@ noticeRoutes.get("/notices", async (c) => {
           新しく投稿する
         </a>
       </p>
+      <input type="search" id="notice-search" class="search" placeholder="題名や本文の言葉で探す" aria-label="お知らせを探す" />
+      <p id="notice-empty" class="muted" hidden>
+        当てはまるお知らせはありません。
+      </p>
       {mine.length > 0 && (
-        <>
+        <section data-notice-section>
           <h2>下書きと予約中</h2>
           <p class="muted">ほかの保護者には、まだ出ていません。</p>
           <div class="list">
             {mine.map((n) => (
-              <a href={`/notices/${n.id}`} class="list-row">
+              <a href={`/notices/${n.id}`} class="list-row" data-search={noticeSearchKey(n)}>
                 <span>
                   {n.title} {n.draft ? <span class="chip maybe">下書き</span> : <span class="chip game">予約</span>}
                   <span class="muted sub">{n.draft ? postedOn(n) : `${formatJpDateTime(scheduledAt(n))} に保護者に出ます`}</span>
@@ -193,7 +227,7 @@ noticeRoutes.get("/notices", async (c) => {
               </a>
             ))}
           </div>
-        </>
+        </section>
       )}
       <h2>回答が必要な試合</h2>
       {games.length === 0 && <p class="muted">回答が必要な試合はありません。</p>}
@@ -208,15 +242,18 @@ noticeRoutes.get("/notices", async (c) => {
         </a>
       ))}
       {favs.length > 0 && (
-        <>
+        <section data-notice-section>
           <h2>お気に入り</h2>
           <NoticeList notices={favs} read={read} favorites={favorites} />
           <p class="muted">お気に入りでも、常設でないお知らせは、最後に直してから 1 年たつと消えます。</p>
-        </>
+        </section>
       )}
-      <h2>お知らせ</h2>
-      {notices.length === 0 && <p class="muted">お知らせはまだありません。</p>}
-      {others.length > 0 && <NoticeList notices={others} read={read} favorites={favorites} />}
+      <section data-notice-section>
+        <h2>お知らせ</h2>
+        {notices.length === 0 && <p class="muted">お知らせはまだありません。</p>}
+        {others.length > 0 && <NoticeList notices={others} read={read} favorites={favorites} />}
+      </section>
+      <script dangerouslySetInnerHTML={{ __html: NOTICE_SEARCH_SCRIPT }} />
     </Layout>,
   );
 });
@@ -277,7 +314,7 @@ noticeRoutes.get("/notices/:id", async (c) => {
       {n.body && (
         <div class="card">
           {/* renderMarkdown が本文の HTML を文字に直すので、そのまま埋め込んでよい */}
-          <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.body) }} />
+          <div class="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(n.body, c.env.APP_ORIGIN) }} />
         </div>
       )}
       {manage && (
@@ -399,6 +436,7 @@ const MARKDOWN_SAMPLE = `## 見出し
 **太字**
 - 箇条書き
 1. 番号つき
+> 引用
 [リンクの文字](https://...)
 ---（区切り線）
 | 時間 | 内容 |

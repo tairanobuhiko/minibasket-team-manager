@@ -26,9 +26,9 @@ const game: Game = {
   extraChildIds: [],
 };
 const fams: Family[] = [
-  { id: 1, displayName: "A", kind: "member" },
-  { id: 2, displayName: "B", kind: "member" },
-  { id: 3, displayName: "C", kind: "member" },
+  { id: 1, displayName: "A", kind: "member", mainContactId: null },
+  { id: 2, displayName: "B", kind: "member", mainContactId: null },
+  { id: 3, displayName: "C", kind: "member", mainContactId: null },
 ];
 const girl = (id: number, familyId: number, graduationYear = 2028): Child => ({
   id,

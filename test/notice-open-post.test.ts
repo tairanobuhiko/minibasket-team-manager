@@ -135,7 +135,7 @@ describe("下書きと予約中", () => {
     for (const cookie of [s.father, s.sewanin]) {
       const page = mainOf(await text("/notices", cookie));
       expect(page).toContain("<h2>下書きと予約中</h2>");
-      expect(page).toContain(`<a href="/notices/${id}" class="list-row">`);
+      expect(page).toContain(`<a href="/notices/${id}" class="list-row"`);
     }
     const other = mainOf(await text("/notices", s.nakajima));
     expect(other).not.toContain("下書きと予約中");

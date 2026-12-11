@@ -4,7 +4,7 @@ import type { AppEnv } from "../../env";
 import { type FormBody, ids, readForm, str } from "../../lib/form";
 import { formatJpDate, isMonth, jstParts, monthRange, shiftMonth } from "../../lib/time";
 import { ABSENCE_LABEL, BAG_LABEL, type Bag, DIVISION_LABEL, type Division } from "../../types";
-import { BulkDeleteButton, BulkDeleteConfirm, LinkChips, PickBox } from "../../views/bulk-delete";
+import { BulkDeleteButton, BulkDeleteConfirm, LinkChips, PICK_ALL_SCRIPT, PickAll, PickBox } from "../../views/bulk-delete";
 import { Layout } from "../../views/layout";
 import { type AbsenceRow, effectiveAbsences } from "../absences/logic";
 import { listAbsenceRecordsFor } from "../absences/repo";
@@ -338,6 +338,7 @@ async function adminListPage(
       {practices.length > 0 && (
         <form method="post" action="/admin/practices/bulk-delete#bulk-error">
           <input type="hidden" name="m" value={month} />
+          <PickAll label="この月の枠をすべて選ぶ" />
           {practices.map((p) => (
             <div class="card pickable">
               <PickBox id={p.id} label={`${formatJpDate(p.date)} ${p.startTime}〜${p.endTime} を選ぶ`} />
@@ -354,6 +355,7 @@ async function adminListPage(
           <BulkDeleteButton error={opts.bulkError} />
         </form>
       )}
+      {practices.length > 0 && <script dangerouslySetInnerHTML={{ __html: PICK_ALL_SCRIPT }} />}
     </Layout>,
     failed ? 400 : 200,
   );
@@ -519,6 +521,7 @@ practiceRoutes.get("/schedule", async (c) => {
   ]);
   const items = mergeSchedule(practices, games);
   const myAbsences = await myAbsencesByPractice(c.env.DB, practices, currentUser(c).familyId);
+  const today = jstParts(c.var.deps.now()).date;
   return c.html(
     <Layout title="予定" user={currentUser(c)}>
       <h1>
@@ -534,13 +537,15 @@ practiceRoutes.get("/schedule", async (c) => {
       </p>
       {items.length === 0 && <p class="muted">この月の予定はまだありません。</p>}
       {items.map((item) => (
-        <ScheduleCard item={item} families={families} myAbsences={myAbsences} />
+        <ScheduleCard item={item} families={families} myAbsences={myAbsences} past={itemDate(item) < today} />
       ))}
     </Layout>,
   );
 });
 
 export type ScheduleItem = { kind: "practice"; practice: Practice } | { kind: "game"; game: Game };
+
+const itemDate = (i: ScheduleItem) => (i.kind === "practice" ? i.practice.date : i.game.date);
 
 /** 練習と試合を日付・時刻の順に混ぜる */
 export function mergeSchedule(practices: Practice[], games: Game[]): ScheduleItem[] {
@@ -566,14 +571,15 @@ export async function myAbsencesByPractice(db: D1Database, practices: Practice[]
 /** 下の名前（「たいら うみ」→「うみ」。空白がなければそのまま） */
 const givenName = (nameKana: string) => nameKana.trim().split(/[\s　]+/).pop() ?? nameKana;
 
-export function ScheduleCard(props: { item: ScheduleItem; families: Family[]; myAbsences?: Map<number, AbsenceRow[]> }) {
+/** past: 日付が今日より前の予定。予定タブで薄く出す */
+export function ScheduleCard(props: { item: ScheduleItem; families: Family[]; myAbsences?: Map<number, AbsenceRow[]>; past?: boolean }) {
   const { item } = props;
   const href = item.kind === "practice" ? `/practices/${item.practice.id}` : `/games/${item.game.id}`;
   const absences = item.kind === "practice" ? (props.myAbsences?.get(item.practice.id) ?? []) : [];
   return (
     <a href={href} class="card-link">
       {/* 家庭ごとに聞くお手伝いは、試合と分けてオレンジの帯にする */}
-      <div class={`card ${item.kind === "game" ? kindClass(item.game) : item.kind}`}>
+      <div class={`card ${item.kind === "game" ? kindClass(item.game) : item.kind}${props.past ? " past" : ""}`}>
         {item.kind === "practice" ? <PracticeSummary p={item.practice} families={props.families} /> : <GameSummary g={item.game} />}
         {absences.length > 0 && (
           <div class="meta">

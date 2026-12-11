@@ -1,5 +1,6 @@
 import type { Gender, Job, Role } from "../../types";
 import { randomToken, sha256Hex } from "../../lib/crypto";
+import { compareKana } from "../../lib/names";
 
 const INVITE_DAYS = 14;
 
@@ -61,7 +62,13 @@ export async function findGuardianByLineUserId(db: D1Database, lineUserId: strin
 
 export type FamilyKind = "member" | "coach";
 export const FAMILY_KIND_LABEL: Record<FamilyKind, string> = { member: "部員の家庭", coach: "コーチ" };
-export type Family = { id: number; displayName: string; kind: FamilyKind };
+export type Family = {
+  id: number;
+  displayName: string;
+  kind: FamilyKind;
+  /** メイン窓口に選ばれた保護者。決まっていなければ null（ほかの家庭へ移った人の id が残ることがあるので、mainContactOf で確かめて使う） */
+  mainContactId: number | null;
+};
 
 /** 当番に入る家庭（部員の家庭だけ。コーチは入らない） */
 export function dutyFamilies(families: Family[]): Family[] {
@@ -86,6 +93,8 @@ export type Guardian = {
   lastLoginAt: string | null;
   /** LINE の表示名。まだ受け取っていなければ null */
   lineDisplayName: string | null;
+  /** アプリ管理者の印（世話人のときだけ意味を持つ。auth/access.ts の isAppAdmin で見る） */
+  appAdmin: boolean;
 };
 type GuardianRow = {
   id: number;
@@ -94,6 +103,7 @@ type GuardianRow = {
   job: Job | null;
   last_login_at: string | null;
   line_display_name: string | null;
+  app_admin: number;
 };
 const toGuardian = (r: GuardianRow): Guardian => ({
   id: r.id,
@@ -102,6 +112,7 @@ const toGuardian = (r: GuardianRow): Guardian => ({
   job: r.job,
   lastLoginAt: r.last_login_at,
   lineDisplayName: r.line_display_name,
+  appAdmin: r.app_admin === 1,
 });
 
 /** LINE の表示名を書き換える（長すぎる名前は 100 文字まで） */
@@ -109,22 +120,72 @@ export async function setLineDisplayName(db: D1Database, guardianId: number, nam
   await db.prepare("UPDATE guardians SET line_display_name = ? WHERE id = ?").bind([...name].slice(0, 100).join(""), guardianId).run();
 }
 
-type FamilyRow = { id: number; display_name: string; kind: FamilyKind };
-const toFamily = (r: FamilyRow): Family => ({ id: r.id, displayName: r.display_name, kind: r.kind === "coach" ? "coach" : "member" });
+type FamilyRow = { id: number; display_name: string; kind: FamilyKind; main_contact_guardian_id: number | null };
+const toFamily = (r: FamilyRow): Family => ({
+  id: r.id,
+  displayName: r.display_name,
+  kind: r.kind === "coach" ? "coach" : "member",
+  mainContactId: r.main_contact_guardian_id,
+});
 
-export async function listFamilies(db: D1Database): Promise<Family[]> {
-  const rows = await db.prepare("SELECT id, display_name, kind FROM families ORDER BY display_name").all<FamilyRow>();
-  return rows.results.map(toFamily);
+/**
+ * 家庭のメイン窓口の保護者の id。保護者が 2 人以上いて、選ばれた人が今もこの家庭にいるときだけ返す
+ * （1 人ならその人に連絡すればよいので、バッジは出さない）
+ */
+export function mainContactOf(family: Family, guardians: Guardian[]): number | null {
+  const mine = guardians.filter((g) => g.familyId === family.id);
+  return mine.length >= 2 && mine.some((g) => g.id === family.mainContactId) ? family.mainContactId : null;
 }
 
-/** 世話人の保護者が 1 人以上いる家庭の id */
+/** メイン窓口を決めるよう促す家庭か（部員の家庭で、保護者が 2 人以上いて、決まっていない） */
+export function needsMainContact(family: Family, guardians: Guardian[]): boolean {
+  const mine = guardians.filter((g) => g.familyId === family.id);
+  return family.kind === "member" && mine.length >= 2 && mainContactOf(family, guardians) === null;
+}
+
+/** メイン窓口を決める。その家庭の保護者でなければ何もせず false */
+export async function setMainContact(db: D1Database, familyId: number, guardianId: number): Promise<boolean> {
+  const r = await db
+    .prepare(
+      `UPDATE families SET main_contact_guardian_id = ?
+       WHERE id = ? AND EXISTS (SELECT 1 FROM guardians WHERE id = ? AND family_id = ?)`,
+    )
+    .bind(guardianId, familyId, guardianId, familyId)
+    .run();
+  return r.meta.changes > 0;
+}
+
+/**
+ * 家庭を、子どもの名前（かな）の順に。きょうだいがいる家庭は、名前の順でいちばん前の子で比べる。
+ * 子どもがいない家庭（コーチの家庭など）は後ろに、家庭名の順で
+ */
+export async function listFamilies(db: D1Database): Promise<Family[]> {
+  const rows = await db
+    .prepare(
+      `SELECT id, display_name, kind, main_contact_guardian_id, (SELECT GROUP_CONCAT(name_kana, char(10)) FROM children c WHERE c.family_id = f.id) AS kanas
+       FROM families f ORDER BY display_name`,
+    )
+    .all<FamilyRow & { kanas: string | null }>();
+  const keyOf = new Map(rows.results.map((r) => [r.id, r.kanas?.split("\n").sort(compareKana)[0] ?? null]));
+  const sorted = [...rows.results].sort((a, b) => {
+    const x = keyOf.get(a.id)!;
+    const y = keyOf.get(b.id)!;
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return compareKana(x, y);
+  });
+  return sorted.map(toFamily);
+}
+
+/** 世話人の保護者が 1 人以上いる家庭の id（「世話人」のバッジを出す家庭）。アプリ管理者は数えない */
 export async function sewaninFamilyIds(db: D1Database): Promise<Set<number>> {
-  const rows = await db.prepare("SELECT DISTINCT family_id FROM guardians WHERE role = 'sewanin'").all<{ family_id: number }>();
+  const rows = await db
+    .prepare("SELECT DISTINCT family_id FROM guardians WHERE role = 'sewanin' AND app_admin = 0")
+    .all<{ family_id: number }>();
   return new Set(rows.results.map((r) => r.family_id));
 }
 
 export async function getFamily(db: D1Database, id: number): Promise<Family | null> {
-  const r = await db.prepare("SELECT id, display_name, kind FROM families WHERE id = ?").bind(id).first<FamilyRow>();
+  const r = await db.prepare("SELECT id, display_name, kind, main_contact_guardian_id FROM families WHERE id = ?").bind(id).first<FamilyRow>();
   return r ? toFamily(r) : null;
 }
 
@@ -198,9 +259,10 @@ function toChild(r: ChildRow): Child {
 export async function listChildren(db: D1Database, familyId?: number): Promise<Child[]> {
   const stmt =
     familyId === undefined
-      ? db.prepare(`${CHILD_SELECT} ORDER BY c.name_kana`)
-      : db.prepare(`${CHILD_SELECT} WHERE c.family_id = ? ORDER BY c.name_kana`).bind(familyId);
-  return (await stmt.all<ChildRow>()).results.map(toChild);
+      ? db.prepare(`${CHILD_SELECT} ORDER BY c.id`)
+      : db.prepare(`${CHILD_SELECT} WHERE c.family_id = ? ORDER BY c.id`).bind(familyId);
+  // データベースの比べ方ではカタカナがひらがなの後ろに回るので、ここで並べる
+  return (await stmt.all<ChildRow>()).results.map(toChild).sort((a, b) => compareKana(a.nameKana, b.nameKana));
 }
 
 export async function getChild(db: D1Database, id: number): Promise<Child | null> {
@@ -257,7 +319,7 @@ export async function setOffWeekdays(db: D1Database, childId: number, weekdays: 
 
 /** familyId を省くと全家庭の保護者 */
 export async function listGuardians(db: D1Database, familyId?: number): Promise<Guardian[]> {
-  const select = "SELECT id, family_id, role, job, last_login_at, line_display_name FROM guardians";
+  const select = "SELECT id, family_id, role, job, last_login_at, line_display_name, app_admin FROM guardians";
   const stmt =
     familyId === undefined
       ? db.prepare(`${select} ORDER BY id`)
@@ -267,7 +329,7 @@ export async function listGuardians(db: D1Database, familyId?: number): Promise<
 
 export async function getGuardian(db: D1Database, id: number): Promise<Guardian | null> {
   const r = await db
-    .prepare("SELECT id, family_id, role, job, last_login_at, line_display_name FROM guardians WHERE id = ?")
+    .prepare("SELECT id, family_id, role, job, last_login_at, line_display_name, app_admin FROM guardians WHERE id = ?")
     .bind(id)
     .first<GuardianRow>();
   return r ? toGuardian(r) : null;
@@ -286,8 +348,9 @@ async function isLastSewanin(db: D1Database, guardianId: number): Promise<boolea
 
 export async function setRole(db: D1Database, guardianId: number, role: Role): Promise<"ok" | "last-sewanin"> {
   if (role === "parent" && (await isLastSewanin(db, guardianId))) return "last-sewanin";
-  // 世話人はすべての画面を使えるので、係は外す
-  const sql = role === "sewanin" ? "UPDATE guardians SET role = ?, job = NULL WHERE id = ?" : "UPDATE guardians SET role = ? WHERE id = ?";
+  // 世話人はすべての画面を使えるので、係は外す。保護者に戻すときは、アプリ管理者の印も外す（もう一度世話人にしたときは「世話人」と出す）
+  const sql =
+    role === "sewanin" ? "UPDATE guardians SET role = ?, job = NULL WHERE id = ?" : "UPDATE guardians SET role = ?, app_admin = 0 WHERE id = ?";
   await db.prepare(sql).bind(role, guardianId).run();
   return "ok";
 }

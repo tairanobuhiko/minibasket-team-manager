@@ -77,11 +77,16 @@ a.card-link:active .card { background: var(--press); }
 /* 家庭ごとに聞くお手伝いの募集は、試合と見分けやすいようオレンジ */
 .card.help { box-shadow: inset 4px 0 0 var(--help), var(--shadow); }
 .card.help .chip { background: var(--help-pale); color: var(--help-dark); }
+/* 予定タブの過ぎた予定。日付と題名の文字の濃さの差は、ライトとダークの両方で 4.5 以上を保つ */
+.card.past { opacity: 0.65; }
 /* まとめて削除の選ぶ欄。押しやすいよう 44px 四方を押せる範囲にする */
 .card.pickable { display: flex; align-items: flex-start; gap: 2px; }
 .card.pickable > .pick-body { flex: 1; min-width: 0; }
 label.pick { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -10px 0 0 -12px; cursor: pointer; }
 label.pick input { width: 22px; height: 22px; margin: 0; accent-color: var(--main); }
+/* 「すべて選ぶ」の欄。チェックの位置をカードの選ぶ欄とそろえ、押せる範囲は 44px の高さにする */
+label.pick-all { display: flex; align-items: center; gap: 10px; min-height: 44px; padding-left: 15px; margin: 0; cursor: pointer; }
+label.pick-all input { width: 22px; height: 22px; margin: 0; accent-color: var(--main); }
 /* 試合に個別に加える子どもの一覧（学年ごと） */
 .extra-grade { padding: 6px 0; border-top: 1px solid var(--line); }
 .extra-grade:first-of-type { border-top: 0; }
@@ -162,11 +167,20 @@ details { margin: 10px 0; }
 /* お知らせの本文（マークダウン）。見出しは画面の小見出しより大きく、本文の色で出す */
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
-.md h1, .md h2, .md h3 { font-size: 18px; color: var(--text); margin: 16px 0 6px; letter-spacing: normal; line-height: 1.4; background: none; padding: 0; }
+/* 本文の中の見出しは、段階ごとに大きさを変える。画面の題名（22px）より小さくし、#### 以下も本文より小さくしない */
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-size: 16px; font-weight: 700; color: var(--text); margin: 16px 0 6px; letter-spacing: normal; line-height: 1.4; background: none; padding: 0; }
+.md h1 { font-size: 20px; }
+.md h2 { font-size: 18px; }
 .md p { margin: 0 0 10px; }
 .md ul, .md ol { margin: 0 0 10px; padding-left: 1.4em; }
 .md a { text-decoration: underline; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.md blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 4px solid var(--main); }
+.md blockquote > :last-child { margin-bottom: 0; }
+/* コードブロックは、字下げや桁がそろうよう折り返さず、枠の中だけを横に動かして読む（表と同じ） */
+.md code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 14px; }
+.md :not(pre) > code { background: var(--press); border-radius: 4px; padding: 1px 4px; }
+.md pre { margin: 0 0 10px; padding: 10px 12px; background: var(--press); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; white-space: pre; overflow-wrap: normal; }
 .md table { display: block; overflow-x: auto; width: auto; max-width: 100%; margin: 0 0 10px; overflow-wrap: normal; }
 .md th { white-space: nowrap; }
 .md img { display: block; max-width: 100%; height: auto; margin: 0 0 10px; border-radius: 10px; }
@@ -178,7 +192,10 @@ details[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
 details[open] > summary { margin-bottom: 8px; }
 input.search { width: 100%; margin: 4px 0 8px; }
 /* 連絡先名簿の家庭名。大きい文字で、カードの中でいちばん目立たせる */
-h2.family-name { font-size: 24px; font-weight: 700; color: var(--text); margin: 0 0 6px; letter-spacing: .04em; background: none; padding: 0; }
+h2.family-name { font-size: 24px; font-weight: 700; color: var(--text); margin: 0 0 6px; letter-spacing: .04em; background: none; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h2.family-name .chip { letter-spacing: 0; }
+/* 連絡先名簿のメイン窓口の行。バッジを右端に寄せ、名前と離れても同じ行と分かるよう薄い背景を付ける（文字の位置はほかの行とそろえる） */
+.roster-main { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--chip-gray); border-radius: 8px; padding: 2px 8px; margin: 2px -8px; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 8px 0; }
 .kv dt { color: var(--sub); font-size: 13px; }
 .kv dd { margin: 0; }
@@ -213,6 +230,10 @@ th { color: var(--sub); font-weight: 600; font-size: 13px; }
 table.absences td { vertical-align: middle; }
 table.absences td:not(:last-child) { white-space: nowrap; }
 table.absences tr:last-child td { border-bottom: 0; }
+/* 練習の画面で、子どもの一覧を男女に分けるときの小見出し */
+.group { font-size: 13px; font-weight: 700; color: var(--sub); padding: 8px 0 2px; }
+.card .group:not(:first-child) { margin-top: 8px; }
+th.group { border-bottom: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .row > form { margin: 0; }
 .card.row { flex-wrap: nowrap; justify-content: space-between; }
@@ -242,6 +263,19 @@ ul { padding-left: 20px; }
 .picked-images .mark { flex: none; width: 24px; text-align: center; font-size: 20px; font-weight: 700; color: var(--sub); }
 .picked-images .mark.ok { color: var(--main); }
 .picked-images .mark.ng { color: var(--warn); }
+/* 試合の画像の欄（登録と直す画面）。載せた画像を小さく並べ、右上の × で外す */
+.game-image-list { list-style: none; padding: 0; margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 12px; }
+.game-image-list:empty { display: none; }
+.game-image-list li { position: relative; }
+.game-image-list img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--line); }
+.game-image-list .remove { position: absolute; top: -10px; right: -10px; width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--surface); background: var(--text); color: var(--surface); font-size: 18px; line-height: 1; }
+/* 試合の案内の画像。横に並べ、スワイプすると 1 枚ずつ止まる。本文の左右の余白の内側に置き、画面の端から戻るスワイプと重ならないようにする */
+.game-images { margin: 10px 0; }
+.game-images-track { display: flex; align-items: flex-start; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.game-images-track::-webkit-scrollbar { display: none; }
+.game-images-track a { flex: 0 0 100%; scroll-snap-align: start; }
+.game-images-track img { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--line); }
+.game-images-count { text-align: center; margin: 4px 0 0; }
 [hidden] { display: none !important; }
 nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 nav.tabs .inner { max-width: 720px; margin: 0 auto; display: flex; }

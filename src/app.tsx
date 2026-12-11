@@ -8,6 +8,7 @@ import { absenceRoutes } from "./features/absences/routes";
 import { iconAdminRoutes, iconRoutes } from "./features/families/icons";
 import { familyAdminRoutes, familyRoutes } from "./features/families/routes";
 import { settingsRoutes, themeMiddleware } from "./features/settings/theme";
+import { gameImageAdminRoutes, gameImageRoutes } from "./features/games/images";
 import { gameAdminRoutes, gameRoutes } from "./features/games/routes";
 import { homeRoutes } from "./features/home/routes";
 import { manualRoutes } from "./features/manuals/routes";
@@ -72,6 +73,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route("/admin", familyAdminRoutes);
   app.route("/admin", iconAdminRoutes);
   app.route("/admin", practiceAdminRoutes);
+  // /admin/games/images は、試合を直す /admin/games/:id より先に置く
+  app.route("/admin", gameImageAdminRoutes);
   app.route("/admin", gameAdminRoutes);
   app.route("/admin", videoAdminRoutes);
 
@@ -82,6 +85,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route("/", iconRoutes);
   app.route("/", practiceRoutes);
   app.route("/", absenceRoutes);
+  app.route("/", gameImageRoutes);
   app.route("/", gameRoutes);
   app.route("/", videoRoutes);
   // /notices/images は、お知らせを直す /notices/:id より先に置く
